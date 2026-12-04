@@ -1,0 +1,19 @@
+{
+  "manifestVersion": 2,
+  "id": "sidebar-organizer",
+  "version": "0.5.3",
+  "name": { "en": "Sidebar Organizer", "zh-CN": "侧栏整理" },
+  "description": {
+    "en": "For CH Web and CH Desktop: hide duplicate project conversations and project group chats from Recents.",
+    "zh-CN": "适用于 CH Web 与 CH Desktop，自动隐藏「最近」中重复的项目会话与项目群聊。"
+  },
+  "details": {
+    "en": "For **CH Web and CH Desktop (the CodexHost desktop shell)**.\n\nHide project conversations and their displayed descendants from Recents, whether projects are expanded or collapsed. Also hide a duplicate recent group entry when every non-removed member belongs to a project.\n\nKeep the Host's native interactions and update the sidebar as data changes. One multiplexed connection, no extra background process or idle polling.",
+    "zh-CN": "适用于 **CH Web 和 CH Desktop（CodexHost 桌面壳）**。\n\n自动隐藏「最近」中已归属项目的会话及其显示的子会话，项目展开或折叠均生效。群聊所有未移除成员均已归属项目时，同样隐藏其在「最近」的重复入口。\n\n保持宿主原生操作，按变化更新侧栏。单个复用连接，无额外后台进程和空闲轮询。"
+  },
+  "author": "TimYuhong",
+  "repository": "https://github.com/TimYuhong/codexhost-sidebar-organizer",
+  "screenshots": ["preview.png"],
+  "categories": ["interface"],
+  "web": { "apiVersion": 1, "entry": "web.mjs", "style": "web.css" }
+}
