@@ -1,7 +1,7 @@
 {
   "manifestVersion": 2,
   "id": "sidebar-organizer",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "name": { "en": "Sidebar Organizer", "zh-CN": "侧栏整理" },
   "description": {
     "en": "For CH Web and CH Desktop: hide duplicate project conversations and project group chats from Recents.",

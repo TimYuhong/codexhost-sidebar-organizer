@@ -5,9 +5,19 @@
  * New Session, and every other surface stay exactly as the Host renders them.
  * Workspace membership comes from the Host's own `workspace/follow` stream.
  */
-import { createDirectory, projectOnlyRooms, updateDirectory } from "./state.mjs";
+import {
+  createDirectory,
+  hiddenRecentIds,
+  projectOnlyRooms,
+  recentRowId,
+  updateDirectory,
+} from "./state.mjs";
 
 const RECENT = '[data-row-key^="recent:"]';
+const MIRROR_RECENT = '[data-cxh-row-key^="recent:"]';
+const RECENT_ROWS = `${RECENT}, ${MIRROR_RECENT}`;
+const HANDOFF_UNIT = ".cxh-handoff-unit";
+const MIRROR_KEY_ATTR = "data-cxh-row-key";
 const RECENT_GROUP = '[data-row-key^="recent-group:"]';
 const GROUPS_CHANGED = "codexhost/groups/changed";
 
@@ -18,6 +28,7 @@ export function activate(api) {
   const markedBranches = new Set();
   const markedGroups = new Set();
   const markedGroupBranches = new Set();
+  const markedLabels = new Set();
   let groupRooms = [];
   let groupsLoading = false;
   let groupsDirty = false;
@@ -42,7 +53,8 @@ export function activate(api) {
     const relevant = records.some((record) => record.type === "attributes" ||
       [...record.addedNodes, ...record.removedNodes].some((node) =>
         node instanceof Element &&
-        (node.matches("[data-row-key]") || node.querySelector("[data-row-key]"))));
+        (node.matches("[data-row-key], [data-cxh-row-key], [data-thread-branch]") ||
+          node.querySelector("[data-row-key], [data-cxh-row-key], [data-thread-branch]"))));
     if (relevant) queueRender();
   });
 
@@ -112,7 +124,7 @@ export function activate(api) {
           childList: true,
           subtree: true,
           attributes: true,
-          attributeFilter: ["data-row-key"],
+          attributeFilter: ["data-row-key", "data-cxh-row-key"],
         });
       }
     }
@@ -120,22 +132,60 @@ export function activate(api) {
     const hiddenBranches = new Set();
     const hiddenGroups = new Set();
     const hiddenGroupBranches = new Set();
+    const hiddenLabels = new Set();
     if (sidebar && directory.ready) {
-      const hiddenIds = new Set();
-      for (const row of sidebar.querySelectorAll(RECENT)) {
-        const id = row.dataset.rowKey.slice("recent:".length);
-        const parent = row.dataset.threadParent;
-        // A Workspace Session and its shown descendants both leave Recents.
-        if (directory.assigned.has(id) || (parent !== undefined && hiddenIds.has(parent))) {
-          hidden.add(row);
-          hiddenIds.add(id);
-          // Hide the row's own branch frame, not an ancestor: a hidden child must not
-          // take a still-visible parent's tree with it. Without its own frame, the
-          // row stays hidden on its own.
-          const branch = row.closest("[data-thread-branch]");
-          if (branch && branch.dataset.threadBranch === id) hiddenBranches.add(branch);
+      // Native rows and sidebar-thread-tree handoff mirrors (whose row key is
+      // data-cxh-row-key and whose extension markers are stripped) share the same
+      // recent id, so the decision is made once per id.
+      const candidates = [];
+      for (const row of sidebar.querySelectorAll(RECENT_ROWS)) {
+        const key = row.dataset.rowKey ?? row.dataset.cxhRowKey;
+        if (typeof key !== "string" || !key.startsWith("recent:")) continue;
+        candidates.push({ row, id: key.slice("recent:".length), parent: row.dataset.threadParent });
+      }
+      const hiddenIds = hiddenRecentIds(candidates, directory.assigned);
+      const recentHosts = new Set();
+      for (const { row, id } of candidates) {
+        recentHosts.add(row.closest("[data-thread-branch]") ?? row);
+        if (hiddenIds.has(id)) hidden.add(row);
+      }
+      // Handoff units are inspected only inside a recent row's own subtree: a unit's
+      // identity is the row key it mirrors (recent:/handoff:), never the template
+      // branch id copied around it, and project-area handoff mirrors are untouched.
+      const hiddenUnits = new Set();
+      for (const host of recentHosts) {
+        for (const unit of host.querySelectorAll(HANDOFF_UNIT)) {
+          const row = unit.querySelector(`[${MIRROR_KEY_ATTR}]`);
+          if (!row) continue;
+          const key = row.getAttribute(MIRROR_KEY_ATTR);
+          const id = recentRowId(key);
+          if (id !== undefined && hiddenIds.has(id)) hiddenUnits.add(unit);
+          // A synthetic handoff row is cloned from an unrelated template row; the
+          // template's group/role prefix is not this Thread's label. Hide only those
+          // inherited bits through markers so dispose restores them.
+          if (typeof key === "string" && key.startsWith("handoff:")) {
+            for (const badge of row.querySelectorAll("[data-group-prefix], [data-role-badge]"))
+              hiddenLabels.add(badge);
+            const slot = row.querySelector('[data-slot="sidebar.session.row.titlePrefix"]');
+            if (slot) for (const child of slot.children) hiddenLabels.add(child);
+          }
         }
       }
+      // Hide a row's own branch only when no handoff sibling would survive inside it;
+      // otherwise the frame that carries the visible handoff must stay.
+      for (const { row, id } of candidates) {
+        if (!hiddenIds.has(id)) continue;
+        const branch = row.closest("[data-thread-branch]");
+        if (!branch || branch.dataset.threadBranch !== id) continue;
+        let carriesVisibleHandoff = false;
+        for (const unit of branch.querySelectorAll(HANDOFF_UNIT))
+          if (!hiddenUnits.has(unit)) {
+            carriesVisibleHandoff = true;
+            break;
+          }
+        if (!carriesVisibleHandoff) hiddenBranches.add(branch);
+      }
+      for (const unit of hiddenUnits) hiddenBranches.add(unit);
       // A recent group title whose members are all project Sessions duplicates them.
       const projectRooms = projectOnlyRooms(groupRooms, directory.assigned);
       if (projectRooms.size > 0) {
@@ -158,6 +208,18 @@ export function activate(api) {
       if (!hiddenBranches.has(branch)) {
         api.dom.unmark(branch, "filtered");
         markedBranches.delete(branch);
+      }
+    }
+    for (const label of markedLabels) {
+      if (!hiddenLabels.has(label)) {
+        api.dom.unmark(label, "filtered");
+        markedLabels.delete(label);
+      }
+    }
+    for (const label of hiddenLabels) {
+      if (!markedLabels.has(label)) {
+        api.dom.mark(label, "filtered");
+        markedLabels.add(label);
       }
     }
     for (const row of hidden) {
@@ -292,6 +354,8 @@ export function activate(api) {
     markedGroups.clear();
     for (const branch of markedGroupBranches) api.dom.unmark(branch, "filtered");
     markedGroupBranches.clear();
+    for (const label of markedLabels) api.dom.unmark(label, "filtered");
+    markedLabels.clear();
     api.signal.removeEventListener("abort", dispose);
   }
   api.signal.addEventListener("abort", dispose, { once: true });

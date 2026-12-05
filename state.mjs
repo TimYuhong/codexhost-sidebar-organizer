@@ -58,3 +58,25 @@ export function projectOnlyRooms(rooms, assigned) {
   }
   return hidden;
 }
+
+/**
+ * Recents ids that duplicate a Workspace Session, plus displayed descendants of a
+ * hidden parent. Entries are built by this plugin from the sidebar's own recent
+ * rows; native rows and sidebar-thread-tree mirrors share one id space.
+ */
+export function hiddenRecentIds(entries, assigned) {
+  // Project membership is hidden even when its row is not currently rendered, so a
+  // handoff mirror of that Thread is still deduplicated.
+  const hidden = new Set(assigned);
+  for (const { id, parent } of entries) {
+    if (hidden.has(id) || (parent !== undefined && hidden.has(parent))) hidden.add(id);
+  }
+  return hidden;
+}
+
+/** The real Thread/Session id of a recent row or a handoff row key, if any. */
+export function recentRowId(key) {
+  const match = /^(?:recent|handoff):(.+)$/u.exec(typeof key === "string" ? key : "");
+  return match?.[1];
+}
+
