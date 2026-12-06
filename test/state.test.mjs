@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  createDirectory,
-  hiddenRecentIds,
-  projectOnlyRooms,
-  recentRowId,
-  updateDirectory,
-} from "../state.mjs";
+import { createDirectory, hiddenRecentIds, recentRowId, updateDirectory } from "../state.mjs";
 
 const baseline = (items, extra = {}) => ({ type: "baseline", value: { items, ...extra } });
 
@@ -39,24 +33,6 @@ test("custom Thread sections never enter the Workspace dedupe set", () => {
 test("rejects incompatible directory payloads instead of hiding list rows", () => {
   assert.throws(() => updateDirectory(createDirectory(), baseline([{ workspaceId: "x", sessionIds: "invalid" }])));
   assert.throws(() => updateDirectory(createDirectory(), { type: "remove" }));
-});
-
-test("recent group titles hide only when every active member is a project Session", () => {
-  const assigned = new Set(["m1", "m2", "other"]);
-  const rooms = [
-    { roomId: "all-project", members: [{ threadId: "m1", status: "active" }, { threadId: "m2", status: "idle" }] },
-    { roomId: "mixed", members: [{ threadId: "m1", status: "active" }, { threadId: "solo", status: "active" }] },
-    { roomId: "empty", members: [] },
-    { roomId: "removed-only", members: [{ threadId: "m1", status: "removed" }] },
-    { roomId: "removed-and-project", members: [{ threadId: "m1", status: "active" }, { threadId: "m2", status: "removed" }] },
-    { roomId: "solo", members: [{ threadId: "solo", status: "active" }] },
-  ];
-  assert.deepEqual([...projectOnlyRooms(rooms, assigned)].sort(), ["all-project", "removed-and-project"]);
-
-  // A member leaving the project restores the title; a mixed room never hides it.
-  const afterMoveOut = new Set(["m2", "other"]);
-  assert.deepEqual([...projectOnlyRooms(rooms, afterMoveOut)], []);
-  assert.equal(projectOnlyRooms([{ roomId: "all-project", members: [{ threadId: "m1", status: "active" }] }], new Set()).size, 0);
 });
 
 test("mirror and synthetic handoff rows use their own row key, not the template branch id", () => {

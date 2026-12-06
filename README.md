@@ -1,6 +1,6 @@
 # 侧栏整理 · Sidebar Organizer
 
-适用于 **CH Web 和 CH Desktop（CodexHost 桌面壳）**，自动隐藏「最近」中重复的项目会话与项目群聊。
+适用于 **CH Web 和 CH Desktop（CodexHost 桌面壳）**，自动隐藏「最近」中重复的项目会话与群聊入口。
 
 ![侧栏整理效果预览](preview.png)
 
@@ -9,7 +9,7 @@
 ## 功能
 
 - 已归属项目的会话及其显示的子会话不再重复出现在「最近」，项目展开或折叠均生效。
-- 群聊所有未移除成员都已归属项目时，隐藏其在「最近」的重复入口。混合成员、含未归属项目成员和空群聊保留原有显示；「群聊」和置顶群聊区域保持不变。
+- 群聊区存在时，群聊入口不再重复出现在「最近」，群聊区折叠后仍生效。主动隐藏群聊区时，保留没有其他侧栏入口的最近群聊；相同群聊已有独立或置顶入口时继续去重。
 - 新建会话、项目、原生分区、搜索和导航均沿用宿主行为。自定义分区成员不参与项目去重。
 - 兼容「侧栏委派树」的交接会话显示，去除误继承的群聊标签，同时保留正常的非项目对话。
 - 停用插件即可恢复原有「最近」列表。
@@ -22,7 +22,7 @@ CH Desktop 指 CodexHost 桌面壳，与 CH Web 共用插件的 Web 入口。宿
 
 ## 数据与资源
 
-仅在本机读取工作区归属和群聊成员摘要，不读取消息正文，不保存或修改会话数据。使用一个同源复用连接接收变化通知；启动、群聊变化或重连时读取群聊摘要。无额外后台进程、空闲轮询或持续扫描。
+仅在本机读取工作区归属，并根据当前侧栏已有的群聊入口去重。不读取消息正文，不保存或修改会话数据。使用一个同源复用连接订阅工作区变化，无额外群聊请求、后台进程、空闲轮询或持续扫描。
 
 插件通过 CodexHost 的扩展机制安装，不修改宿主文件。宿主升级不会覆盖插件源文件；若上游侧栏结构或接口变化，可能需要更新插件。
 
@@ -40,9 +40,9 @@ npm test
 
 ## English
 
-Sidebar Organizer supports **CH Web and CH Desktop (the CodexHost desktop shell)**. It hides project conversations and their displayed descendants from Recents, regardless of project expansion. A recent group entry is hidden only when all non-removed members belong to projects. Mixed and empty groups retain their normal display.
+Sidebar Organizer supports **CH Web and CH Desktop (the CodexHost desktop shell)**. It hides project conversations and their displayed descendants from Recents, regardless of project expansion. Group entries do not repeat while the Group chats section is present, including when collapsed. If the section is hidden, recent groups remain unless the same group has another standalone or pinned sidebar entry.
 
-Native conversation creation and sidebar interactions stay intact. The plugin reads membership metadata, never message bodies, and does not modify conversation data or Host files. One multiplexed connection; no extra background process or idle polling. The preview uses anonymized sample names.
+Native conversation creation and sidebar interactions stay intact. The plugin reads workspace membership metadata and deduplicates group entries from the sidebar itself. It never reads message bodies or modifies conversation data or Host files. One workspace subscription; no extra group requests, background process or idle polling. The preview uses anonymized sample names.
 
 Download the ZIP from [Releases](https://github.com/TimYuhong/codexhost-sidebar-organizer/releases/latest) and import it in CodexHost's Plugins page. The Host's “CH Web only” badge describes the entry type; the same Web entry also runs inside the CH Desktop shell. This plugin does not inject into the official Codex Desktop app.
 

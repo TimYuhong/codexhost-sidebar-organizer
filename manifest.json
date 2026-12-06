@@ -1,15 +1,15 @@
 {
   "manifestVersion": 2,
   "id": "sidebar-organizer",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "name": { "en": "Sidebar Organizer", "zh-CN": "侧栏整理" },
   "description": {
-    "en": "For CH Web and CH Desktop: hide duplicate project conversations and project group chats from Recents.",
-    "zh-CN": "适用于 CH Web 与 CH Desktop，自动隐藏「最近」中重复的项目会话与项目群聊。"
+    "en": "For CH Web and CH Desktop: hide duplicate project conversations and group chat entries from Recents.",
+    "zh-CN": "适用于 CH Web 与 CH Desktop，自动隐藏「最近」中重复的项目会话与群聊入口。"
   },
   "details": {
-    "en": "For **CH Web and CH Desktop (the CodexHost desktop shell)**.\n\nHide project conversations and their displayed descendants from Recents, whether projects are expanded or collapsed. Also hide a duplicate recent group entry when every non-removed member belongs to a project.\n\nKeep the Host's native interactions and update the sidebar as data changes. One multiplexed connection, no extra background process or idle polling.",
-    "zh-CN": "适用于 **CH Web 和 CH Desktop（CodexHost 桌面壳）**。\n\n自动隐藏「最近」中已归属项目的会话及其显示的子会话，项目展开或折叠均生效。群聊所有未移除成员均已归属项目时，同样隐藏其在「最近」的重复入口。\n\n保持宿主原生操作，按变化更新侧栏。单个复用连接，无额外后台进程和空闲轮询。"
+    "en": "For **CH Web and CH Desktop (the CodexHost desktop shell)**.\n\nHide project conversations and their displayed descendants from Recents, whether projects are expanded or collapsed. When the Group chats section is present, group entries do not repeat in Recents, even when the section is collapsed. If that section is hidden, keep recent groups without another sidebar entry.\n\nKeep the Host's native interactions and update the sidebar as data changes. One workspace subscription, no extra group requests, background process or idle polling.",
+    "zh-CN": "适用于 **CH Web 和 CH Desktop（CodexHost 桌面壳）**。\n\n自动隐藏「最近」中已归属项目的会话及其显示的子会话，项目展开或折叠均生效。群聊区存在时，群聊入口不再重复出现在「最近」；收起群聊区仍生效。隐藏群聊区后，保留没有其他入口的最近群聊。\n\n保持宿主原生操作，按变化更新侧栏。单个工作区订阅，无额外群聊请求、后台进程和空闲轮询。"
   },
   "author": "TimYuhong",
   "repository": "https://github.com/TimYuhong/codexhost-sidebar-organizer",

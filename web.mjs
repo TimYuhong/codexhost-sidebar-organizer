@@ -5,21 +5,17 @@
  * New Session, and every other surface stay exactly as the Host renders them.
  * Workspace membership comes from the Host's own `workspace/follow` stream.
  */
-import {
-  createDirectory,
-  hiddenRecentIds,
-  projectOnlyRooms,
-  recentRowId,
-  updateDirectory,
-} from "./state.mjs";
+import { createDirectory, hiddenRecentIds, recentRowId, updateDirectory } from "./state.mjs";
 
 const RECENT = '[data-row-key^="recent:"]';
 const MIRROR_RECENT = '[data-cxh-row-key^="recent:"]';
 const RECENT_ROWS = `${RECENT}, ${MIRROR_RECENT}`;
 const HANDOFF_UNIT = ".cxh-handoff-unit";
 const MIRROR_KEY_ATTR = "data-cxh-row-key";
-const RECENT_GROUP = '[data-row-key^="recent-group:"]';
-const GROUPS_CHANGED = "codexhost/groups/changed";
+const RECENT_GROUP =
+  '[data-row-key^="recent-group:"], [data-cxh-row-key^="recent-group:"]';
+const GROUP_ENTRY = '[data-row-key^="group:"], [data-row-key^="pinned-group:"]';
+const GROUP_SECTION = "[data-sidebar-group-chats]";
 
 export function activate(api) {
   if (api.signal.aborted) return;
@@ -29,10 +25,6 @@ export function activate(api) {
   const markedGroups = new Set();
   const markedGroupBranches = new Set();
   const markedLabels = new Set();
-  let groupRooms = [];
-  let groupsLoading = false;
-  let groupsDirty = false;
-  let groupsTimer;
   let sidebar;
   let socket;
   let retryTimer;
@@ -53,66 +45,10 @@ export function activate(api) {
     const relevant = records.some((record) => record.type === "attributes" ||
       [...record.addedNodes, ...record.removedNodes].some((node) =>
         node instanceof Element &&
-        (node.matches("[data-row-key], [data-cxh-row-key], [data-thread-branch]") ||
+        (node.matches("[data-row-key], [data-cxh-row-key], [data-thread-branch], [data-sidebar-group-chats]") ||
           node.querySelector("[data-row-key], [data-cxh-row-key], [data-thread-branch]"))));
     if (relevant) queueRender();
   });
-
-  // Management-style RPC: its schema parses `args` directly (no requestOf wrapper).
-  async function call(method, args) {
-    const response = await fetch(new URL(`api/${method}`, document.baseURI), {
-      method: "POST",
-      credentials: "same-origin",
-      cache: "no-store",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        type: "client-request",
-        rpcId: `sidebar-organizer-${crypto.randomUUID()}`,
-        method,
-        payload: { args },
-      }),
-      signal: AbortSignal.any([api.signal, AbortSignal.timeout(15000)]),
-    });
-    if (!response.ok) throw new Error(`请求失败（HTTP ${response.status}）`);
-    const envelope = await response.json();
-    if (envelope?.result?.ok !== true)
-      throw new Error(envelope?.result?.error?.message ?? "请求未完成");
-    return envelope.result.value;
-  }
-
-  /** One-shot read of room summaries; never messages. Batched, single flight. */
-  async function refreshGroups() {
-    if (stopped) return;
-    if (groupsLoading) {
-      groupsDirty = true;
-      return;
-    }
-    groupsLoading = true;
-    groupsDirty = false;
-    try {
-      const value = await call("codexhost/groups/list", {});
-      if (stopped) return;
-      groupRooms = Array.isArray(value?.rooms) ? value.rooms : [];
-      queueRender();
-    } catch {
-      // An older Host without group support keeps the normal project dedupe.
-    } finally {
-      groupsLoading = false;
-      if (groupsDirty && !stopped) {
-        groupsDirty = false;
-        scheduleGroups();
-      }
-    }
-  }
-
-  function scheduleGroups() {
-    if (stopped) return;
-    clearTimeout(groupsTimer);
-    groupsTimer = setTimeout(() => {
-      groupsTimer = undefined;
-      void refreshGroups();
-    }, 120);
-  }
 
   function render() {
     const next = document.querySelector('[data-slot="sidebar"]');
@@ -186,16 +122,28 @@ export function activate(api) {
         if (!carriesVisibleHandoff) hiddenBranches.add(branch);
       }
       for (const unit of hiddenUnits) hiddenBranches.add(unit);
-      // A recent group title whose members are all project Sessions duplicates them.
-      const projectRooms = projectOnlyRooms(groupRooms, directory.assigned);
-      if (projectRooms.size > 0) {
-        for (const row of sidebar.querySelectorAll(RECENT_GROUP)) {
-          const roomId = row.dataset.rowKey.slice("recent-group:".length);
-          if (!projectRooms.has(roomId)) continue;
-          hiddenGroups.add(row);
-          const branch = row.closest("[data-thread-branch]");
-          if (branch && branch.dataset.threadBranch === roomId) hiddenGroupBranches.add(branch);
-        }
+    }
+    if (sidebar) {
+      // A group entry already exists in the sidebar: the Group chats section owns it,
+      // and only when that section is gone may a standalone/pinned entry justify
+      // hiding the recent duplicate. Workspace data is irrelevant here.
+      const sectionPresent = sidebar.querySelector(GROUP_SECTION) !== null;
+      const standaloneRooms = new Set();
+      for (const row of sidebar.querySelectorAll(GROUP_ENTRY)) {
+        const key = row.dataset.rowKey;
+        standaloneRooms.add(
+          key.startsWith("pinned-group:")
+            ? key.slice("pinned-group:".length)
+            : key.slice("group:".length),
+        );
+      }
+      for (const row of sidebar.querySelectorAll(RECENT_GROUP)) {
+        const key = row.dataset.rowKey ?? row.dataset.cxhRowKey;
+        const roomId = key.slice("recent-group:".length);
+        if (!sectionPresent && !standaloneRooms.has(roomId)) continue;
+        hiddenGroups.add(row);
+        const branch = row.closest("[data-thread-branch]");
+        if (branch && branch.dataset.threadBranch === roomId) hiddenGroupBranches.add(branch);
       }
     }
     for (const row of marked) {
@@ -275,13 +223,6 @@ export function activate(api) {
         endpoint: "workspace/follow",
         payload: { args: {} },
       }));
-      current.send(JSON.stringify({
-        type: "open",
-        streamId: "sidebar-organizer-events",
-        endpoint: "$events",
-        payload: { args: {} },
-      }));
-      void refreshGroups();
     });
     current.addEventListener("message", (event) => {
       if (stopped || current !== socket) return;
@@ -289,13 +230,6 @@ export function activate(api) {
       try {
         message = JSON.parse(event.data);
       } catch {
-        return;
-      }
-      if (message.streamId === "sidebar-organizer-events") {
-        // Only the official group-change notification is consumed.
-        if (message.type !== "item") return;
-        const frame = message.value;
-        if (frame?.type === "emit" && frame.event === GROUPS_CHANGED) scheduleGroups();
         return;
       }
       if (message.streamId !== "sidebar-organizer") return;
@@ -339,7 +273,6 @@ export function activate(api) {
     if (stopped) return;
     stopped = true;
     clearTimeout(retryTimer);
-    clearTimeout(groupsTimer);
     socket?.close();
     socket = undefined;
     observer.disconnect();

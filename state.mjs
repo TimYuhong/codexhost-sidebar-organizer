@@ -42,24 +42,6 @@ export function updateDirectory(state, frame) {
 }
 
 /**
- * Room ids whose every non-removed member already belongs to a Workspace.
- * Those recent group titles duplicate project conversations; mixed rooms, rooms
- * with unassigned members, and empty rooms keep the author's display.
- */
-export function projectOnlyRooms(rooms, assigned) {
-  const hidden = new Set();
-  for (const room of Array.isArray(rooms) ? rooms : []) {
-    if (!room || typeof room.roomId !== "string") continue;
-    const members = (Array.isArray(room.members) ? room.members : [])
-      .filter((member) => member && member.status !== "removed" && typeof member.threadId === "string")
-      .map((member) => member.threadId);
-    if (members.length > 0 && members.every((threadId) => assigned.has(threadId)))
-      hidden.add(room.roomId);
-  }
-  return hidden;
-}
-
-/**
  * Recents ids that duplicate a Workspace Session, plus displayed descendants of a
  * hidden parent. Entries are built by this plugin from the sidebar's own recent
  * rows; native rows and sidebar-thread-tree mirrors share one id space.
