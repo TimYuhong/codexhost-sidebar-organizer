@@ -41,29 +41,42 @@ export function activate(api) {
     });
   }
 
+  const RELEVANT =
+    '[data-row-key], [data-cxh-row-key], [data-thread-branch], [data-sidebar-group-chats], [data-slot="sidebar"]';
+
   const observer = new MutationObserver((records) => {
     const relevant = records.some((record) => record.type === "attributes" ||
       [...record.addedNodes, ...record.removedNodes].some((node) =>
-        node instanceof Element &&
-        (node.matches("[data-row-key], [data-cxh-row-key], [data-thread-branch], [data-sidebar-group-chats]") ||
-          node.querySelector("[data-row-key], [data-cxh-row-key], [data-thread-branch]"))));
+        node instanceof Element && (node.matches(RELEVANT) || node.querySelector(RELEVANT))));
     if (relevant) queueRender();
   });
 
-  function render() {
-    const next = document.querySelector('[data-slot="sidebar"]');
-    if (next !== sidebar) {
-      observer.disconnect();
-      sidebar = next;
-      if (sidebar) {
-        observer.observe(sidebar, {
-          childList: true,
-          subtree: true,
-          attributes: true,
-          attributeFilter: ["data-row-key", "data-cxh-row-key"],
-        });
-      }
+  /**
+   * Bind the observer to the sidebar that currently exists. While it is absent
+   * (late load) watch the document for its appearance; once mounted, watch its
+   * content plus the direct children of its ancestors, so a replaced ancestor or
+   * removed sidebar rebinds without observing the rest of the document.
+   */
+  function watchSidebar(next) {
+    if (next === sidebar && (next ? next.isConnected : sidebar === null)) return;
+    observer.disconnect();
+    sidebar = next;
+    if (next) {
+      observer.observe(next, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["data-row-key", "data-cxh-row-key"],
+      });
+      for (let node = next.parentElement; node; node = node.parentElement)
+        observer.observe(node, { childList: true });
+    } else {
+      observer.observe(document.documentElement, { childList: true, subtree: true });
     }
+  }
+
+  function render() {
+    watchSidebar(document.querySelector('[data-slot="sidebar"]'));
     const hidden = new Set();
     const hiddenBranches = new Set();
     const hiddenGroups = new Set();
